@@ -1,0 +1,41 @@
+name: Validate public templates
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.13'
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - run: python3 validate.py
+      - run: npm ci && npm test && npm run build
+        working-directory: nextjs-postgres
+      - run: npm ci && npm test
+        working-directory: node-postgres
+      - run: npm ci && npm test && npm run build
+        working-directory: react-fastapi
+      - run: uv sync --frozen && uv run --frozen python -m unittest
+        working-directory: react-fastapi/backend
+      - run: uv sync --frozen && uv run --frozen python -m unittest
+        working-directory: worker-valkey
+      - run: bundle install && bundle exec ruby test/health_test.rb
+        working-directory: rails-postgres
+      - run: docker build -t template-next ./nextjs-postgres
+      - run: docker build -t template-node ./node-postgres
+      - run: docker build -t template-fastapi ./react-fastapi/backend
+      - run: docker build -t template-rails ./rails-postgres
+      - run: docker build -t template-worker ./worker-valkey
+      - run: python3 package.py /tmp/springwinter-templates-candidate.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: springwinter-templates-candidate
+          path: /tmp/springwinter-templates-candidate.zip
